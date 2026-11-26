@@ -23,6 +23,10 @@ SettingsManager="*uid://c4ct7guvf3sui"
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[internationalization]
+
+locale/translation_remaps={}
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

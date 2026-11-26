@@ -1,8 +1,56 @@
-
 extends Node
+# Autoload: Projeto > Configurações do Projeto > Autoload
+# Caminho: res://settings_manager.gd | Nome: SettingsManager
+
+signal language_changed
 
 const CONFIG_PATH = "user://settings.cfg"
-const TRANSLATION_PATH = "res://translations/game_translations.csv"
+
+# Ordem das traduções em TRANSLATIONS: [pt_BR, en, es]
+const SUPPORTED_LANGUAGES = ["pt_BR", "en", "es"]
+
+const TRANSLATIONS = {
+	"GAME_SUBTITLE": ["SURVIVAL HORROR", "SURVIVAL HORROR", "SURVIVAL HORROR"],
+	"GAME_TITLE": ["THE LAST NIGHT", "THE LAST NIGHT", "THE LAST NIGHT"],
+	"NEW_GAME": ["NOVO JOGO", "NEW GAME", "NUEVA PARTIDA"],
+	"CONTINUE": ["CONTINUAR", "CONTINUE", "CONTINUAR"],
+	"OPTIONS": ["OPÇÕES", "OPTIONS", "OPCIONES"],
+	"QUIT": ["SAIR", "QUIT", "SALIR"],
+	"FOOTER": [
+		"© 2026 - TODOS OS DIREITOS RESERVADOS",
+		"© 2026 - ALL RIGHTS RESERVED",
+		"© 2026 - TODOS LOS DERECHOS RESERVADOS"
+	],
+	"SETTINGS": ["CONFIGURAÇÕES", "SETTINGS", "CONFIGURACIÓN"],
+	"SCREEN": ["TELA", "DISPLAY", "PANTALLA"],
+	"AUDIO": ["ÁUDIO", "AUDIO", "AUDIO"],
+	"LANGUAGE": ["IDIOMA", "LANGUAGE", "IDIOMA"],
+	"BACK": ["VOLTAR", "BACK", "VOLVER"],
+	"SCREEN_SETTINGS": ["CONFIGURAÇÕES DE TELA", "DISPLAY SETTINGS", "CONFIGURACIÓN DE PANTALLA"],
+	"RESOLUTION": ["RESOLUÇÃO", "RESOLUTION", "RESOLUCIÓN"],
+	"DISPLAY_MODE": ["MODO DE EXIBIÇÃO", "DISPLAY MODE", "MODO DE PANTALLA"],
+	"WINDOW": ["JANELA", "WINDOW", "VENTANA"],
+	"FULLSCREEN": ["TELA CHEIA", "FULLSCREEN", "PANTALLA COMPLETA"],
+	"BORDERLESS": ["JANELA SEM BORDAS", "BORDERLESS WINDOW", "VENTANA SIN BORDES"],
+	"VSYNC": ["SINCRONIZAÇÃO VERTICAL", "VERTICAL SYNC", "SINCRONIZACIÓN VERTICAL"],
+	"ENABLE_VSYNC": ["Ativar V-Sync", "Enable V-Sync", "Activar V-Sync"],
+	"AUDIO_SETTINGS": ["CONFIGURAÇÕES DE ÁUDIO", "AUDIO SETTINGS", "CONFIGURACIÓN DE AUDIO"],
+	"MASTER_VOLUME": ["VOLUME GERAL", "MASTER VOLUME", "VOLUMEN GENERAL"],
+	"MUSIC": ["MÚSICA", "MUSIC", "MÚSICA"],
+	"SFX": ["EFEITOS SONOROS", "SOUND EFFECTS", "EFECTOS DE SONIDO"],
+	"GAME_LANGUAGE": ["IDIOMA DO JOGO", "GAME LANGUAGE", "IDIOMA DEL JUEGO"],
+	"SELECT_LANGUAGE": ["SELECIONE SEU IDIOMA", "SELECT YOUR LANGUAGE", "SELECCIONE SU IDIOMA"],
+	"SELECT_SLOT": ["SELECIONE UM SLOT", "SELECT A SLOT", "SELECCIONE UNA RANURA"],
+	"SLOT": ["SLOT", "SLOT", "RANURA"],
+	"EMPTY_SLOT": ["VAZIO", "EMPTY", "VACÍO"],
+	"OVERWRITE_CONFIRM": [
+		"Este slot já tem um jogo salvo.\nDeseja sobrescrever?",
+		"This slot already has a saved game.\nOverwrite it?",
+		"Esta ranura ya tiene una partida guardada.\n¿Desea sobrescribirla?"
+	],
+	"YES": ["SIM", "YES", "SÍ"],
+	"NO": ["NÃO", "NO", "NO"]
+}
 
 var config = ConfigFile.new()
 
@@ -29,74 +77,20 @@ func _ready():
 
 
 # ==========================================
-# CARREGAR TRADUÇÕES
+# TRADUÇÕES (dentro do script, sem CSV)
 # ==========================================
 
 func load_translations():
 
-	if not FileAccess.file_exists(TRANSLATION_PATH):
-		push_error("CSV de tradução não encontrado: " + TRANSLATION_PATH)
-		return
-
-	var file = FileAccess.open(
-		TRANSLATION_PATH,
-		FileAccess.READ
-	)
-
-	if file == null:
-		push_error("Erro ao abrir arquivo CSV.")
-		return
-
-	var headers = file.get_csv_line()
-
-	if headers.size() < 4:
-		push_error("Cabeçalho CSV inválido.")
-		file.close()
-		return
-
-	var translations = {}
-
-	for i in range(1, headers.size()):
-
-		var locale_code = headers[i].strip_edges()
+	for i in range(SUPPORTED_LANGUAGES.size()):
 
 		var translation = Translation.new()
-		translation.locale = locale_code
+		translation.locale = SUPPORTED_LANGUAGES[i]
 
-		translations[locale_code] = translation
+		for key in TRANSLATIONS:
+			translation.add_message(key, TRANSLATIONS[key][i])
 
-	while not file.eof_reached():
-
-		var row = file.get_csv_line()
-
-		if row.size() < headers.size():
-			continue
-
-		var key = row[0].strip_edges()
-
-		if key.is_empty():
-			continue
-
-		for i in range(1, headers.size()):
-
-			var locale_code = headers[i].strip_edges()
-
-			if translations.has(locale_code):
-
-				translations[locale_code].add_message(
-					key,
-					row[i]
-				)
-
-	file.close()
-
-	for locale_code in translations:
-
-		TranslationServer.add_translation(
-			translations[locale_code]
-		)
-
-	print("Traduções carregadas com sucesso!")
+		TranslationServer.add_translation(translation)
 
 
 # ==========================================
@@ -108,48 +102,20 @@ func load_settings():
 	var error = config.load(CONFIG_PATH)
 
 	if error != OK:
-
-		print("Usando configurações padrão.")
-
 		save_settings()
 		return
 
-	resolution = int(
-		config.get_value("screen", "resolution", 2)
-	)
+	resolution = clampi(int(config.get_value("screen", "resolution", 2)), 0, 2)
+	display_mode = clampi(int(config.get_value("screen", "display_mode", 0)), 0, 2)
+	vsync_enabled = bool(config.get_value("screen", "vsync", true))
 
-	display_mode = int(
-		config.get_value("screen", "display_mode", 0)
-	)
+	master_volume = clampf(float(config.get_value("audio", "master", 80.0)), 0.0, 100.0)
+	music_volume = clampf(float(config.get_value("audio", "music", 80.0)), 0.0, 100.0)
+	sfx_volume = clampf(float(config.get_value("audio", "sfx", 80.0)), 0.0, 100.0)
 
-	vsync_enabled = bool(
-		config.get_value("screen", "vsync", true)
-	)
+	language = str(config.get_value("general", "language", "pt_BR"))
 
-	master_volume = float(
-		config.get_value("audio", "master", 80.0)
-	)
-
-	music_volume = float(
-		config.get_value("audio", "music", 80.0)
-	)
-
-	sfx_volume = float(
-		config.get_value("audio", "sfx", 80.0)
-	)
-
-	language = str(
-		config.get_value("general", "language", "pt_BR")
-	)
-
-	resolution = clampi(resolution, 0, 2)
-	display_mode = clampi(display_mode, 0, 2)
-
-	master_volume = clampf(master_volume, 0.0, 100.0)
-	music_volume = clampf(music_volume, 0.0, 100.0)
-	sfx_volume = clampf(sfx_volume, 0.0, 100.0)
-
-	if language not in ["pt_BR", "en", "es"]:
+	if not SUPPORTED_LANGUAGES.has(language):
 		language = "pt_BR"
 
 
@@ -181,57 +147,63 @@ func save_settings():
 
 func apply_settings():
 
-	# Idioma
 	TranslationServer.set_locale(language)
 
-	# Resolução
+	apply_display()
+	apply_vsync()
+
+	set_bus_volume("Master", master_volume)
+	set_bus_volume("Music", music_volume)
+	set_bus_volume("SFX", sfx_volume)
+
+
+func apply_display():
+
 	var sizes = [
 		Vector2i(1280, 720),
 		Vector2i(1600, 900),
 		Vector2i(1920, 1080)
 	]
 
-	DisplayServer.window_set_flag(
-		DisplayServer.WINDOW_FLAG_BORDERLESS,
-		display_mode == 2
-	)
+	var target_size: Vector2i = sizes[resolution]
 
 	match display_mode:
 
-		0:
-			DisplayServer.window_set_mode(
-				DisplayServer.WINDOW_MODE_WINDOWED
-			)
+		0: # Janela
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_size(target_size)
+			center_window(target_size)
 
-			DisplayServer.window_set_size(
-				sizes[resolution]
-			)
+		1: # Tela cheia
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
-		1:
-			DisplayServer.window_set_mode(
-				DisplayServer.WINDOW_MODE_FULLSCREEN
-			)
+		2: # Janela sem bordas
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+			DisplayServer.window_set_size(target_size)
+			center_window(target_size)
 
-		2:
-			DisplayServer.window_set_mode(
-				DisplayServer.WINDOW_MODE_WINDOWED
-			)
 
-			DisplayServer.window_set_size(
-				sizes[resolution]
-			)
+func center_window(window_size: Vector2i):
 
-	# V-Sync
+	var screen = DisplayServer.window_get_current_screen()
+	var origin = DisplayServer.screen_get_position(screen)
+	var screen_size = DisplayServer.screen_get_size(screen)
+
+	DisplayServer.window_set_position(
+		origin + (screen_size - window_size) / 2
+	)
+
+
+func apply_vsync():
+
 	DisplayServer.window_set_vsync_mode(
 		DisplayServer.VSYNC_ENABLED
 		if vsync_enabled
 		else DisplayServer.VSYNC_DISABLED
 	)
-
-	# Áudio
-	set_bus_volume("Master", master_volume)
-	set_bus_volume("Music", music_volume)
-	set_bus_volume("SFX", sfx_volume)
 
 
 # ==========================================
@@ -255,44 +227,32 @@ func set_bus_volume(bus_name: String, value: float):
 
 
 # ==========================================
-# RESOLUÇÃO
+# ATUALIZAÇÕES
 # ==========================================
 
 func update_resolution(value: int):
 
 	resolution = clampi(value, 0, 2)
 
-	apply_settings()
+	apply_display()
 	save_settings()
 
-
-# ==========================================
-# MODO DE EXIBIÇÃO
-# ==========================================
 
 func update_display_mode(value: int):
 
 	display_mode = clampi(value, 0, 2)
 
-	apply_settings()
+	apply_display()
 	save_settings()
 
-
-# ==========================================
-# VSYNC
-# ==========================================
 
 func update_vsync(value: bool):
 
 	vsync_enabled = value
 
-	apply_settings()
+	apply_vsync()
 	save_settings()
 
-
-# ==========================================
-# VOLUME
-# ==========================================
 
 func update_master_volume(value: float):
 
@@ -318,19 +278,17 @@ func update_sfx_volume(value: float):
 	save_settings()
 
 
-# ==========================================
-# IDIOMA
-# ==========================================
-
 func update_language(value: String):
 
-	if value not in ["pt_BR", "en", "es"]:
+	if not SUPPORTED_LANGUAGES.has(value):
+		return
+
+	if value == language:
 		return
 
 	language = value
 
 	TranslationServer.set_locale(language)
-
 	save_settings()
 
-	print("Idioma alterado: ", language)
+	language_changed.emit()
